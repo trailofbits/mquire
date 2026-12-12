@@ -277,12 +277,14 @@ impl Architecture for IntelArchitecture {
         let mut pml4_buffer = [0u8; 4096];
         let pml4_bytes_read = readable.read(&mut pml4_buffer, root_page_table)?;
 
-        for (pml4_index, chunk) in pml4_buffer[..pml4_bytes_read].chunks_exact(8).enumerate() {
+        for (pml4_index, chunk) in pml4_buffer[..pml4_bytes_read]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .enumerate()
+        {
             let pml4_index = pml4_index as u64;
-            let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
-                continue;
-            };
-            let raw_table_entry = u64::from_le_bytes(bytes);
+            let raw_table_entry = u64::from_le_bytes(*chunk);
 
             let pml4_page_directory =
                 match PageTableEntry::new(PageTableLevel::Pml4, raw_table_entry) {
@@ -307,12 +309,14 @@ impl Architecture for IntelArchitecture {
                 Err(_) => continue,
             };
 
-            for (pdpt_index, chunk) in pdpt_buffer[..pdpt_bytes_read].chunks_exact(8).enumerate() {
+            for (pdpt_index, chunk) in pdpt_buffer[..pdpt_bytes_read]
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .enumerate()
+            {
                 let pdpt_index = pdpt_index as u64;
-                let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
-                    continue;
-                };
-                let raw_table_entry = u64::from_le_bytes(bytes);
+                let raw_table_entry = u64::from_le_bytes(*chunk);
 
                 let pdpt_page_directory =
                     match PageTableEntry::new(PageTableLevel::Pdpt, raw_table_entry) {
@@ -358,12 +362,14 @@ impl Architecture for IntelArchitecture {
                     Err(_) => continue,
                 };
 
-                for (pd_index, chunk) in pd_buffer[..pd_bytes_read].chunks_exact(8).enumerate() {
+                for (pd_index, chunk) in pd_buffer[..pd_bytes_read]
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .enumerate()
+                {
                     let pd_index = pd_index as u64;
-                    let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
-                        continue;
-                    };
-                    let raw_table_entry = u64::from_le_bytes(bytes);
+                    let raw_table_entry = u64::from_le_bytes(*chunk);
 
                     let pd_page_directory =
                         match PageTableEntry::new(PageTableLevel::Pd, raw_table_entry) {
@@ -412,13 +418,14 @@ impl Architecture for IntelArchitecture {
                         Err(_) => continue,
                     };
 
-                    for (pt_index, chunk) in pt_buffer[..pt_bytes_read].chunks_exact(8).enumerate()
+                    for (pt_index, chunk) in pt_buffer[..pt_bytes_read]
+                        .as_chunks::<8>()
+                        .0
+                        .iter()
+                        .enumerate()
                     {
                         let pt_index = pt_index as u64;
-                        let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
-                            continue;
-                        };
-                        let raw_table_entry = u64::from_le_bytes(bytes);
+                        let raw_table_entry = u64::from_le_bytes(*chunk);
 
                         if let Ok(PageTableEntry::Page(page)) =
                             PageTableEntry::new(PageTableLevel::Pt, raw_table_entry)
