@@ -507,11 +507,11 @@ unsafe impl VTabCursor for PluginVTabCursor<'_> {
             .ok_or_else(|| rusqlite::Error::ModuleError("Invalid column index".to_string()))?;
 
         match &column.1 {
-            None => ctx.set_result(&rusqlite::types::Null),
+            None => ctx.set_result(rusqlite::types::Null),
             Some(value) => match value {
                 ColumnValue::SignedInteger(i) => ctx.set_result(i),
                 ColumnValue::Double(f) => ctx.set_result(f),
-                ColumnValue::String(s) => ctx.set_result(&s.as_str()),
+                ColumnValue::String(s) => ctx.set_result(s.as_str()),
             },
         }
     }
