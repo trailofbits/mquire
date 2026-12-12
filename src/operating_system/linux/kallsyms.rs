@@ -940,19 +940,10 @@ impl Kallsyms {
                 current_scan_start_pos = markers_table_start;
 
                 let markers_table: Vec<usize> = read_buffer[markers_table_start..markers_table_end]
-                    .chunks_exact(FIRST_TOKEN_MARKERS_ENTRY.len())
-                    .map(|chunk| {
-                        if chunk.len() == 4 {
-                            u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as usize
-                        } else if chunk.len() == 8 {
-                            u64::from_le_bytes([
-                                chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5],
-                                chunk[6], chunk[7],
-                            ]) as usize
-                        } else {
-                            unreachable!()
-                        }
-                    })
+                    .as_chunks::<{ FIRST_TOKEN_MARKERS_ENTRY.len() }>()
+                    .0
+                    .iter()
+                    .map(|chunk| u32::from_le_bytes(*chunk) as usize)
                     .collect();
 
                 // The smallest entry we can have inside the kallsyms_names data is 2 bytes:
@@ -1210,8 +1201,10 @@ impl Kallsyms {
             new_scan_session.kallsyms_offsets_range = Some(Range { start, end });
 
             new_scan_session.kallsyms_offsets = read_buffer
-                .chunks_exact(KALLSYMS_OFFSET_ENTRY_SIZE)
-                .map(|chunk| i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+                .as_chunks::<KALLSYMS_OFFSET_ENTRY_SIZE>()
+                .0
+                .iter()
+                .map(|chunk| i32::from_le_bytes(*chunk))
                 .collect();
 
             active_scan_session_list.push(new_scan_session);
@@ -1294,20 +1287,19 @@ impl Kallsyms {
                 new_scan_session.kallsyms_offsets_range = Some(Range { start, end });
 
                 new_scan_session.kallsyms_offsets = read_buffer
-                    .chunks_exact(KALLSYMS_OFFSET_ENTRY_SIZE)
-                    .map(|chunk| i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+                    .as_chunks::<KALLSYMS_OFFSET_ENTRY_SIZE>()
+                    .0
+                    .iter()
+                    .map(|chunk| i32::from_le_bytes(*chunk))
                     .collect();
             } else {
                 new_scan_session.kallsyms_addresses_range = Some(Range { start, end });
 
                 new_scan_session.kallsyms_addresses = read_buffer
-                    .chunks_exact(KALLSYMS_ADDRESS_ENTRY_SIZE)
-                    .map(|chunk| {
-                        u64::from_le_bytes([
-                            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6],
-                            chunk[7],
-                        ]) as usize
-                    })
+                    .as_chunks::<KALLSYMS_ADDRESS_ENTRY_SIZE>()
+                    .0
+                    .iter()
+                    .map(|chunk| u64::from_le_bytes(*chunk) as usize)
                     .collect();
             }
 
