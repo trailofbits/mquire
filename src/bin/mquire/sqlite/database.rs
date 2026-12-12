@@ -118,8 +118,7 @@ impl Database {
             .prepare(query)
             .map_err(|e| Error::InvalidSqlStatement(format!("{}", e)))?;
 
-        let column_name_list: Vec<String> =
-            stmt.column_names().iter().map(|s| s.to_string()).collect();
+        let column_name_list: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
 
         let mapped_row_list = stmt
             .query_map([], |row| {
