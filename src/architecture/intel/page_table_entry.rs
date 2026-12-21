@@ -234,7 +234,7 @@ impl PageTableEntry {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::needless_range_loop, clippy::unwrap_used)]
+    #![allow(clippy::needless_range_loop)]
 
     use super::*;
 

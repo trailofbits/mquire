@@ -29,7 +29,6 @@ pub fn is_valid_text(text: &str, min_length: usize, threshold_percent: u8) -> bo
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

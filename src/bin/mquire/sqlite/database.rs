@@ -550,7 +550,6 @@ unsafe impl VTabCursor for PluginVTabCursor {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
