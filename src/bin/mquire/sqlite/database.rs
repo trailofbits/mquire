@@ -30,7 +30,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     ffi::{CStr, CString, c_int},
     fs,
-    marker::PhantomData,
+    panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -164,12 +164,12 @@ impl Database {
             return Err(Error::DuplicatedTableName(table_plugin.name()));
         }
 
-        const MODULE: Module<PluginVTab<'static>> = Module::eponymous_only_module();
+        const MODULE: Module<PluginVTab> = Module::eponymous_only_module();
         self.conn
             .create_module(
                 table_plugin.name().as_str(),
                 &MODULE,
-                Some(table_plugin.clone()),
+                Some(AssertUnwindSafe(table_plugin.clone())),
             )
             .map_err(|e| {
                 Error::TablePluginRegistration(format!(
@@ -289,7 +289,7 @@ impl Database {
 
 /// Virtual table implementation for table plugins
 #[repr(C)]
-struct PluginVTab<'vtab> {
+struct PluginVTab {
     /// Base class. Must be first
     base: rusqlite::vtab::sqlite3_vtab,
 
@@ -301,26 +301,47 @@ struct PluginVTab<'vtab> {
 
     /// Columns that can be used as generation hints
     generator_inputs: Vec<String>,
-
-    /// Phantom data for lifetime
-    phantom: PhantomData<&'vtab ()>,
 }
 
+// SAFETY: `base` only holds pointers owned by SQLite, which is single threaded
+// The other fields are `Send` and checked below
 #[allow(unsafe_code)]
-unsafe impl<'vtab> VTab<'vtab> for PluginVTab<'vtab> {
-    type Aux = Arc<dyn TablePlugin>;
-    type Cursor = PluginVTabCursor<'vtab>;
+unsafe impl Send for PluginVTab {}
+
+/// Destructure the plugin and ensure that all components are `Send`
+const _: fn(PluginVTab) = |vtab| {
+    fn static_assert_send<T: Send>(_: &T) {}
+
+    let PluginVTab {
+        base: _,
+        plugin,
+        column_names,
+        generator_inputs,
+    } = vtab;
+
+    static_assert_send(&plugin);
+    static_assert_send(&column_names);
+    static_assert_send(&generator_inputs);
+};
+
+#[allow(unsafe_code)]
+unsafe impl VTab for PluginVTab {
+    // Plugins are not expected to panic, and a panic fails only the current
+    // query (see `TablePlugin`).
+    type Aux = AssertUnwindSafe<Arc<dyn TablePlugin>>;
+    type Cursor<'a> = PluginVTabCursor;
 
     fn connect(
         _db: &mut VTabConnection,
         aux: Option<&Self::Aux>,
-        _module_name: &[u8],
-        _database_name: &[u8],
-        _table_name: &[u8],
-        _args: &[&[u8]],
+        _module_name: &str,
+        _database_name: &str,
+        _table_name: &str,
+        _args: &[&str],
     ) -> rusqlite::Result<(Cow<'static, CStr>, Self)> {
         let plugin = aux
             .ok_or_else(|| rusqlite::Error::ModuleError("No plugin provided".to_string()))?
+            .0
             .clone();
 
         let schema = plugin.schema();
@@ -357,7 +378,6 @@ unsafe impl<'vtab> VTab<'vtab> for PluginVTab<'vtab> {
             plugin,
             column_names,
             generator_inputs,
-            phantom: PhantomData,
         };
 
         Ok((Cow::Owned(create_table_sql), vtab))
@@ -395,7 +415,7 @@ unsafe impl<'vtab> VTab<'vtab> for PluginVTab<'vtab> {
         }
 
         if !used_generator_inputs.is_empty() {
-            info.set_idx_str(&used_generator_inputs.join(","));
+            info.set_idx_str(&used_generator_inputs.join(","))?;
         }
 
         // Set estimated cost based on whether generator inputs are satisfied. This will
@@ -410,21 +430,20 @@ unsafe impl<'vtab> VTab<'vtab> for PluginVTab<'vtab> {
         Ok(true)
     }
 
-    fn open(&'vtab mut self) -> rusqlite::Result<Self::Cursor> {
+    fn open(&self) -> rusqlite::Result<Self::Cursor<'_>> {
         Ok(PluginVTabCursor {
             base: rusqlite::vtab::sqlite3_vtab_cursor::default(),
             plugin: self.plugin.clone(),
             column_names: self.column_names.clone(),
             rows: Vec::new(),
             current_row: 0,
-            phantom: PhantomData,
         })
     }
 }
 
 /// Virtual table cursor implementation
 #[repr(C)]
-struct PluginVTabCursor<'vtab> {
+struct PluginVTabCursor {
     /// Base class. Must be first
     base: rusqlite::vtab::sqlite3_vtab_cursor,
 
@@ -439,21 +458,30 @@ struct PluginVTabCursor<'vtab> {
 
     /// Current row index
     current_row: usize,
-
-    /// Phantom data for lifetime
-    phantom: PhantomData<&'vtab PluginVTab<'vtab>>,
 }
 
 #[allow(unsafe_code)]
-unsafe impl VTabCursor for PluginVTabCursor<'_> {
+unsafe impl VTabCursor for PluginVTabCursor {
     fn filter(
         &mut self,
         _idx_num: c_int,
-        idx_str: Option<&str>,
+        idx_str: Option<&CStr>,
         args: &Filters<'_>,
     ) -> rusqlite::Result<()> {
-        let used_generator_inputs: Vec<&str> =
-            idx_str.map(|s| s.split(',').collect()).unwrap_or_default();
+        let used_generator_inputs: Vec<&str> = match idx_str {
+            Some(idx_str) => {
+                let idx_str = idx_str.to_str().map_err(|err| {
+                    rusqlite::Error::ModuleError(format!(
+                        "Invalid generator input list for table {}: {err}",
+                        self.plugin.name()
+                    ))
+                })?;
+
+                idx_str.split(',').collect()
+            }
+
+            None => Vec::new(),
+        };
 
         let mut constraints = Constraints::new();
         for (column_name, value) in used_generator_inputs.iter().zip(args.iter()) {

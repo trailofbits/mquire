@@ -101,6 +101,9 @@ pub type Row = BTreeMap<String, OptionalColumnValue>;
 pub type RowList = Vec<Row>;
 
 /// A plugin that generates a table
+///
+/// Plugins are not expected to panic, and report failures as errors. In case a
+/// panic occurs, only the current query fails.
 pub trait TablePlugin: Send + Sync {
     /// The table schema
     fn schema(&self) -> BTreeMap<String, ColumnDef>;
