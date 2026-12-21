@@ -171,18 +171,28 @@ impl ReadableLinuxFileObject {
                     1
                 };
 
-                if nr_pages > MAX_FOLIO_PAGES {
+                let nr_pages = if nr_pages > MAX_FOLIO_PAGES {
                     log::error!(
-                        "Folio has suspicious page count: {} (max: {}), treating as single page",
-                        nr_pages,
-                        MAX_FOLIO_PAGES
+                        "Folio has suspicious page count: {nr_pages} (max: {MAX_FOLIO_PAGES}), \
+                         treating as single page"
                     );
 
-                    cached_page_map.insert(page_index, page_vaddr);
+                    1
                 } else {
-                    for i in 0..nr_pages {
-                        cached_page_map.insert(page_index + i, page_vaddr);
-                    }
+                    nr_pages
+                };
+
+                if page_index.checked_add(nr_pages).is_none() {
+                    log::error!(
+                        "Folio at {page_vaddr:?} has index {page_index} with {nr_pages} \
+                         pages, which is larger than the last index. Skipping"
+                    );
+
+                    continue;
+                }
+
+                for i in 0..nr_pages {
+                    cached_page_map.insert(page_index + i, page_vaddr + i * page_struct_size);
                 }
             } else {
                 let page =
