@@ -102,7 +102,6 @@ impl ReadableLinuxFileObject {
             i_pages_vaddr,
         )?;
 
-        let page_vaddr_list = xarray.entries();
         let mut cached_page_map = BTreeMap::new();
 
         // Determine how to parse this data based on type availability, rather than
@@ -128,7 +127,9 @@ impl ReadableLinuxFileObject {
             None => None,
         };
 
-        for &page_vaddr in page_vaddr_list.iter() {
+        for xarray_entry in xarray.entries() {
+            let page_vaddr = xarray_entry.value;
+
             if folio_tid.is_some() {
                 let folio =
                     VirtualStruct::from_name(&vmem_reader, type_information, "folio", &page_vaddr)?;
@@ -171,18 +172,28 @@ impl ReadableLinuxFileObject {
                     1
                 };
 
-                if nr_pages > MAX_FOLIO_PAGES {
+                let nr_pages = if nr_pages > MAX_FOLIO_PAGES {
                     log::error!(
-                        "Folio has suspicious page count: {} (max: {}), treating as single page",
-                        nr_pages,
-                        MAX_FOLIO_PAGES
+                        "Folio has suspicious page count: {nr_pages} (max: {MAX_FOLIO_PAGES}), \
+                         treating as single page"
                     );
 
-                    cached_page_map.insert(page_index, page_vaddr);
+                    1
                 } else {
-                    for i in 0..nr_pages {
-                        cached_page_map.insert(page_index + i, page_vaddr);
-                    }
+                    nr_pages
+                };
+
+                if page_index.checked_add(nr_pages).is_none() {
+                    log::error!(
+                        "Folio at {page_vaddr:?} has index {page_index} with {nr_pages} \
+                         pages, which is larger than the last index. Skipping"
+                    );
+
+                    continue;
+                }
+
+                for i in 0..nr_pages {
+                    cached_page_map.insert(page_index + i, page_vaddr + i * page_struct_size);
                 }
             } else {
                 let page =

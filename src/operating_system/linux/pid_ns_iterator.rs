@@ -105,8 +105,8 @@ impl<'a> PidNsIterator<'a> {
         let pid_entries: Vec<_> = xarray
             .entries()
             .iter()
-            .filter(|addr| addr.is_in_high_canonical_space())
-            .copied()
+            .filter(|xarray_entry| xarray_entry.value.is_in_high_canonical_space())
+            .map(|xarray_entry| xarray_entry.value)
             .collect();
 
         if total_xarray_entries != pid_entries.len() {
