@@ -102,7 +102,6 @@ impl ReadableLinuxFileObject {
             i_pages_vaddr,
         )?;
 
-        let page_vaddr_list = xarray.entries();
         let mut cached_page_map = BTreeMap::new();
 
         // Determine how to parse this data based on type availability, rather than
@@ -128,7 +127,9 @@ impl ReadableLinuxFileObject {
             None => None,
         };
 
-        for &page_vaddr in page_vaddr_list.iter() {
+        for xarray_entry in xarray.entries() {
+            let page_vaddr = xarray_entry.value;
+
             if folio_tid.is_some() {
                 let folio =
                     VirtualStruct::from_name(&vmem_reader, type_information, "folio", &page_vaddr)?;

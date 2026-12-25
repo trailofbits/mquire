@@ -9,6 +9,7 @@
 pub mod bit_flags;
 pub mod ip_address;
 pub mod macros;
+pub mod math;
 pub mod memory_scanner;
 pub mod readable_file;
 pub mod reader;
